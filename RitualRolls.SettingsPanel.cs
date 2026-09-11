@@ -25,7 +25,7 @@ public partial class RitualRolls
     private bool _openRulesSection;
     private string _openRuleName;
 
-    // The current items section starts open, and reopens whenever a ritual window opens.
+    // The current items section starts open, and reopens whenever a window opens.
     private bool _expandCurrentItems = true;
 
     public override void DrawSettings()
@@ -73,6 +73,10 @@ public partial class RitualRolls
         Checkbox("Hide current item drawing on hover", Settings.HideHoveredItem);
         ImGui.EndDisabled();
 
+        ImGui.SeparatorText("Windows");
+        Checkbox("Ritual reward window", Settings.RitualWindow);
+        Checkbox("Nameless Seer window, in Moment of Zen", Settings.NamelessSeer);
+
         ImGui.SeparatorText("Debug");
         ImGui.BeginDisabled(!_windowOpen);
         if (ImGui.Button("Dump current items to file"))
@@ -82,7 +86,7 @@ public partial class RitualRolls
         if (!_windowOpen)
         {
             ImGui.SameLine();
-            TextColored(Dim, "needs an open ritual reward window");
+            TextColored(Dim, "needs an open ritual reward or Nameless Seer window");
         }
 
         if (ImGui.Button("Export rules as rules.json"))
@@ -121,7 +125,7 @@ public partial class RitualRolls
     /// </summary>
     private void DrawWindowContents()
     {
-        // Open whenever it comes into view, and again whenever a ritual window opens - ImGui
+        // Open whenever it comes into view, and again whenever a window opens - ImGui
         // otherwise remembers a collapse forever, and this is the section you open the menu for.
         if (_expandCurrentItems)
         {
@@ -133,12 +137,13 @@ public partial class RitualRolls
             ImGui.SetNextItemOpen(true, ImGuiCond.Appearing);
         }
 
-        if (!ImGui.CollapsingHeader("Current items in ritual reward window"))
+        var window = _windowKind == WindowKind.Seer ? "Nameless Seer window" : "ritual reward window";
+        if (!ImGui.CollapsingHeader($"Current items in {window}###currentItems"))
             return;
 
         if (!_windowOpen)
         {
-            TextColored(Dim, "Open a ritual reward window to list its uniques.");
+            TextColored(Dim, "Open a ritual reward or Nameless Seer window to list its uniques.");
             return;
         }
 
@@ -194,7 +199,8 @@ public partial class RitualRolls
             ImGui.SameLine();
 
             // Right-aligned in a column as wide as "100%", so the digits and the names both line up.
-            var label = $"{RollEvaluator.AsPercent(verdict.Average)}%";
+            // Nothing to score is not a 0% roll.
+            var label = item.Mods.Count == 0 ? "-" : $"{RollEvaluator.AsPercent(verdict.Average)}%";
             var columnStart = ImGui.GetCursorPosX();
             ImGui.SetCursorPosX(columnStart + percentWidth - ImGui.CalcTextSize(label).X);
             TextColored(color, label);
@@ -205,6 +211,9 @@ public partial class RitualRolls
 
             if (open)
             {
+                if (item.Mods.Count == 0)
+                    TextColored(Dim, "No ranged mods could be read from this item.");
+
                 foreach (var mod in item.Mods)
                 {
                     TextColored(mod.Quality >= 0.9999f ? PerfectText : Dim, $"{RollEvaluator.AsPercent(mod.Quality),3}%");
@@ -420,7 +429,7 @@ public partial class RitualRolls
     {
         if (rule.Mods.Count == 0)
         {
-            TextColored(Dim, "Mods appear once this unique is seen in a ritual window.");
+            TextColored(Dim, "Mods appear once this unique is seen in a window.");
             return;
         }
 

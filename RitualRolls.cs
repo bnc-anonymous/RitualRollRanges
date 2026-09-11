@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using ExileCore2;
+using ExileCore2.PoEMemory;
 using ExileCore2.PoEMemory.Elements;
 using ExileCore2.PoEMemory.Elements.InventoryElements;
 using ExileCore2.Shared.Enums;
@@ -13,7 +14,8 @@ using Vector2 = System.Numerics.Vector2;
 namespace RitualRolls;
 
 /// <summary>
-/// Borders the uniques in the ritual reward window whose rolls are perfect or close to it.
+/// Borders the uniques in the ritual reward window, and the Nameless Seer's, whose rolls are
+/// perfect or close to it.
 ///
 /// Built to cost nothing while the window is shut and almost nothing while it is open: items are
 /// read once when the window opens or its contents change, reduced to plain numbers, and judged
@@ -36,6 +38,8 @@ public partial class RitualRolls : BaseSettingsPlugin<RitualRollsSettings>
     private long _signature;
     private long _lastScan;
     private bool _windowOpen;
+    private WindowKind _windowKind;
+    private bool _inSeerArea;
     private bool _dirty = true;
 
     private const int CurrentConfigVersion = 3;
@@ -46,6 +50,9 @@ public partial class RitualRolls : BaseSettingsPlugin<RitualRollsSettings>
         // folder, and changing it would orphan every existing install's saved rules.
         Name = "Ritual Roll Ranges";
         MigrateSettings();
+
+        // Loaded mid-area, AreaChange has not fired yet.
+        _inSeerArea = IsSeerArea(Safe.Read(() => GameController?.Area?.CurrentArea, null));
 
         var shipped = ShippedRules.Load(DirectoryFullName);
         _rules = new RuleSet(Settings, shipped);
@@ -89,6 +96,7 @@ public partial class RitualRolls : BaseSettingsPlugin<RitualRollsSettings>
     public override void AreaChange(AreaInstance area)
     {
         Clear();
+        _inSeerArea = IsSeerArea(area);
     }
 
     public override void Tick()
@@ -96,8 +104,8 @@ public partial class RitualRolls : BaseSettingsPlugin<RitualRollsSettings>
         if (!Settings.Enable)
             return;
 
-        var window = OpenRitualWindow();
-        if (window == null)
+        var kind = OpenWindow();
+        if (kind == WindowKind.None)
         {
             if (_windowOpen)
                 Clear();
@@ -106,8 +114,9 @@ public partial class RitualRolls : BaseSettingsPlugin<RitualRollsSettings>
         }
 
         var now = Environment.TickCount64;
-        var justOpened = !_windowOpen;
+        var justOpened = !_windowOpen || kind != _windowKind;
         _windowOpen = true;
+        _windowKind = kind;
 
         if (justOpened)
             _expandCurrentItems = true;
@@ -118,7 +127,7 @@ public partial class RitualRolls : BaseSettingsPlugin<RitualRollsSettings>
 
         _lastScan = now;
 
-        var elements = Safe.Read(() => window.Items, null) ?? new List<NormalInventoryItem>();
+        var elements = ReadWindowItems(kind) ?? new List<NormalInventoryItem>();
         var signature = Signature(elements, Settings.IncludeImplicits);
 
         if (justOpened || signature != _signature)
@@ -144,7 +153,7 @@ public partial class RitualRolls : BaseSettingsPlugin<RitualRollsSettings>
 
         // Re-checked every frame so the borders vanish the frame the window closes, rather than
         // on the next scan.
-        if (OpenRitualWindow() == null)
+        if (OpenWindow() != _windowKind)
             return;
 
         var thickness = Math.Clamp(Settings.BorderThickness.Value, 1, 3);
@@ -193,7 +202,7 @@ public partial class RitualRolls : BaseSettingsPlugin<RitualRollsSettings>
                 DrawInsetBorder(left, top, right, bottom, thickness, color);
             }
 
-            if (ShouldShowPercent(verdict.Tier))
+            if (ShouldShowPercent(verdict.Tier) && verdict.Item.Mods.Count > 0)
             {
                 var inset = bordered ? thickness : 0;
                 var label = $"{RollEvaluator.AsPercent(verdict.Average)}%";
@@ -325,11 +334,66 @@ public partial class RitualRolls : BaseSettingsPlugin<RitualRollsSettings>
         Graphics.DrawBox(new Vector2(right - thickness, top + thickness), new Vector2(right, bottom - thickness), color);
     }
 
-    private RitualWindow OpenRitualWindow()
+    private enum WindowKind
     {
-        var window = Safe.Read(() => GameController?.IngameState?.IngameUi?.RitualWindow, null);
-        return window != null && Safe.Read(() => window.IsVisible, false) ? window : null;
+        None,
+        Ritual,
+        Seer,
     }
+
+    private const string SeerArea = "Moment of Zen";
+
+    /// <summary>
+    /// The window to read, if one is open. The Nameless Seer uses the ordinary NPC shop window -
+    /// in maps that is the one ExileCore2 calls PurchaseWindowHideout - so it is only read in the
+    /// Seer's area, and every other vendor is left alone.
+    /// </summary>
+    private WindowKind OpenWindow()
+    {
+        var ui = Safe.Read(() => GameController?.IngameState?.IngameUi, null);
+        if (ui == null)
+            return WindowKind.None;
+
+        if (Settings.RitualWindow && Visible(Safe.Read(() => ui.RitualWindow, null)))
+            return WindowKind.Ritual;
+
+        if (Settings.NamelessSeer && _inSeerArea &&
+            (Visible(Safe.Read(() => ui.PurchaseWindowHideout, null)) || Visible(Safe.Read(() => ui.PurchaseWindow, null))))
+            return WindowKind.Seer;
+
+        return WindowKind.None;
+    }
+
+    /// <summary>Checked once per area, not per frame.</summary>
+    private static bool IsSeerArea(AreaInstance area) =>
+        area != null && (Contains(Safe.Read(() => area.Name, null)) || Contains(Safe.Read(() => area.DisplayName, null)));
+
+    private static bool Contains(string name) =>
+        name != null && name.Contains(SeerArea, StringComparison.OrdinalIgnoreCase);
+
+    private IList<NormalInventoryItem> ReadWindowItems(WindowKind kind)
+    {
+        var ui = Safe.Read(() => GameController?.IngameState?.IngameUi, null);
+        switch (kind)
+        {
+            case WindowKind.Ritual:
+                return Safe.Read(() => ui?.RitualWindow?.Items, null);
+
+            case WindowKind.Seer:
+                var shop = Visible(Safe.Read(() => ui?.PurchaseWindowHideout, null))
+                    ? Safe.Read(() => ui.PurchaseWindowHideout, null)
+                    : Safe.Read(() => ui?.PurchaseWindow, null);
+
+                // Only the tab on screen: its items are the ones with rectangles to draw on.
+                return Safe.Read(() => shop?.TabContainer?.VisibleStash?.VisibleInventoryItems, null);
+
+            default:
+                return null;
+        }
+    }
+
+    private static bool Visible(Element element) =>
+        element != null && Safe.Read(() => element.Address != 0 && element.IsVisible, false);
 
     /// <summary>
     /// Cheap fingerprint of the window's contents. A reroll or deferral puts new item entities in
@@ -429,6 +493,7 @@ public partial class RitualRolls : BaseSettingsPlugin<RitualRollsSettings>
         _verdicts = new List<Verdict>();
         _signature = 0;
         _windowOpen = false;
+        _windowKind = WindowKind.None;
         _dirty = true;
     }
 }

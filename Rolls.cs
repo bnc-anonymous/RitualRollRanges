@@ -106,10 +106,53 @@ internal static class RitualReader
 
         // ItemMods is the list ItemFilterLibrary - and so every other plugin - reads.
         var all = Safe.Read(() => mods.ItemMods, null);
-        var source = includeImplicits ? all : WithoutImplicits(all, Safe.Read(() => mods.ImplicitMods, null));
+        var source = all is { Count: > 0 }
+            ? includeImplicits ? all : WithoutImplicits(all, Safe.Read(() => mods.ImplicitMods, null))
+            : ReadRawMods(mods, includeImplicits);
         AddRangedMods(source, item.Mods);
 
         return item;
+    }
+
+    private const int MaxRawMods = 64;
+
+    /// <summary>
+    /// ExileCore2 returns empty mod lists for an item with a lot of mods - Erian's Cobble, with 15,
+    /// was the first seen - although the records are all there. This reads them straight from the
+    /// component's arrays instead. Only used when ItemMods comes back empty.
+    /// </summary>
+    public static List<ItemMod> ReadRawMods(Mods mods, bool includeImplicits)
+    {
+        var raw = Safe.Read(() => (GameOffsets2.ModsComponentOffsets?)mods.ModsStruct, null);
+        if (raw is not { } offsets)
+            return null;
+
+        var list = new List<ItemMod>();
+        if (includeImplicits)
+            AddRawMods(mods, offsets.implicitMods, list);
+
+        AddRawMods(mods, offsets.explicitMods, list);
+        return list;
+    }
+
+    private static void AddRawMods(Mods mods, GameOffsets2.Native.NativePtrArray array, List<ItemMod> into)
+    {
+        var size = ItemMod.STRUCT_SIZE;
+        if (size <= 0 || array.First == 0 || array.Size <= 0 || array.Size % size != 0 || array.Size / size > MaxRawMods)
+            return;
+
+        for (var i = 0; i < array.Size / size; i++)
+        {
+            var address = array.First + i * size;
+            var mod = Safe.Read(() => mods.GetObject<ItemMod>(address), null);
+
+            // A record with no mod behind it means the stride or the array is wrong; stop rather
+            // than read on into garbage.
+            if (string.IsNullOrEmpty(Safe.Read(() => mod?.ModRecord?.Key, null)))
+                return;
+
+            into.Add(mod);
+        }
     }
 
     /// <summary>

@@ -22,6 +22,13 @@ public class RitualRollsSettings : ISettings
     public ToggleNode IncludeImplicits { get; set; } = new ToggleNode(true);
 
     [IgnoreMenu]
+    public ToggleNode RitualWindow { get; set; } = new ToggleNode(true);
+
+    /// <summary>The Nameless Seer's window: the NPC shop window, read only in Moment of Zen.</summary>
+    [IgnoreMenu]
+    public ToggleNode NamelessSeer { get; set; } = new ToggleNode(true);
+
+    [IgnoreMenu]
     public ToggleNode DrawBorders { get; set; } = new ToggleNode(true);
 
     [IgnoreMenu]
@@ -48,7 +55,7 @@ public class RitualRollsSettings : ISettings
     [IgnoreMenu]
     public ColorNode TextColor { get; set; } = new ColorNode(Color.White);
 
-    /// <summary>Hovering any item in the reward window hides every drawing. Overrides HideHoveredItem.</summary>
+    /// <summary>Hovering any item in the window hides every drawing. Overrides HideHoveredItem.</summary>
     [IgnoreMenu]
     public ToggleNode HideAllOnHover { get; set; } = new ToggleNode(true);
 
@@ -84,7 +91,7 @@ public class UniqueRule
     public bool Enabled { get; set; } = true;
 
     /// <summary>
-    /// Filled in from the item itself the first time this unique is seen in a ritual window,
+    /// Filled in from the item itself the first time this unique is seen in a window,
     /// so the sliders need no typing and survive a restart.
     /// </summary>
     public List<ModRule> Mods { get; set; } = new List<ModRule>();

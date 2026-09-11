@@ -39,11 +39,33 @@ public partial class RitualRolls
                 continue;
             }
 
+            // The component's own arrays, before ExileCore2 turns them into lists - tells an item
+            // with no mods apart from one whose mods ExileCore2 fails to read.
+            var raw = Safe.Read(() => (GameOffsets2.ModsComponentOffsets?)mods.ModsStruct, null);
+            if (raw is { } r)
+            {
+                var size = Math.Max(1, ItemMod.STRUCT_SIZE);
+                builder.AppendLine(
+                    $"  raw arrays (bytes / ItemMod.STRUCT_SIZE {ItemMod.STRUCT_SIZE}): " +
+                    $"implicit {r.implicitMods.Size} ({r.implicitMods.Size / size}), " +
+                    $"explicit {r.explicitMods.Size} ({r.explicitMods.Size / size}), " +
+                    $"enchant {r.enchantMods.Size}, scourge {r.ScourgeMods.Size}, crucible {r.crucibleMods.Size}; " +
+                    $"item level {r.ItemLevel}, required level {r.RequiredLevel}, fractured {r.FracturedModsCount}");
+            }
+            else
+            {
+                builder.AppendLine("  raw arrays: unreadable");
+            }
+
+            DumpModList(builder, "EnchantedMods", Safe.Read(() => mods.EnchantedMods, null));
+            DumpModList(builder, "CorruptionImplicitMods", Safe.Read(() => mods.CorruptionImplicitMods, null));
+
             builder.AppendLine("  HumanStats (the game's own tooltip lines):");
             foreach (var line in Safe.Read(() => mods.HumanStats, null) ?? new List<string>())
                 builder.AppendLine($"    {line}");
 
             DumpModList(builder, "ItemMods", Safe.Read(() => mods.ItemMods, null));
+            DumpModList(builder, "Read from raw arrays", RitualReader.ReadRawMods(mods, true));
             DumpModList(builder, "ExplicitMods", Safe.Read(() => mods.ExplicitMods, null));
             DumpModList(builder, "ImplicitMods", Safe.Read(() => mods.ImplicitMods, null));
         }

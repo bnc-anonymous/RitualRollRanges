@@ -1,7 +1,8 @@
 # RitualRollRanges
 
-ExileCore2 plugin that highlights uniques in the ritual reward window with perfect (green) or near
-perfect (yellow) rolls, and shows each one's average roll percentage.
+ExileCore2 plugin that highlights uniques in the ritual reward window, and the Nameless Seer's window
+in Moment of Zen, with perfect (green) or near perfect (yellow) rolls, and shows each one's average
+roll percentage.
 
 Each ranged mod scores by where it rolled in its range, and the item's percentage is the average:
 `+15 to Strength (10–20)` is 50%, `60% increased Armour (40–60)` is 100%, so the item is 75% overall.
