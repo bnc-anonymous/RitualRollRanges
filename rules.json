@@ -1,0 +1,5 @@
+{
+  "About": "Rules shipped with RitualRolls. The plugin only reads this file. Each player's own rules and ignores live in their HUD settings and take precedence over these.",
+  "IgnoredUniques": [],
+  "UniqueRules": []
+}
