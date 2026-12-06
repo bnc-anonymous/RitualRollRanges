@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using System.Numerics;
-using ImGuiNET;
 
 namespace RitualRolls;
 
@@ -606,9 +605,9 @@ public partial class RitualRolls
         mod.Maximum = maximum;
     }
 
-    // ImGui.NET's Text, TextColored and TextWrapped treat their argument as a printf format, so
-    // every '%' - and mod text is full of them - was being read as a format specifier and
-    // mangling the line. Everything drawn goes through these instead.
+    // ImGui's Text, TextColored and TextWrapped treat their argument as a printf format, in
+    // Hexa.NET.ImGui as in ImGui.NET before it, so every '%' - and mod text is full of them - was
+    // being read as a format specifier and mangling the line. Everything drawn goes through these.
     private static string Escape(string text) => (text ?? "").Replace("%", "%%");
 
     private static void Text(string text) => ImGui.Text(Escape(text));
